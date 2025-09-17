@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>PrivacyVision — Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body{font-family:system-ui, sans-serif;max-width:980px;margin:40px auto;padding:0 16px}
+    .card{border:1px solid #e5e7eb;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 6px rgba(0,0,0,.05)}
+    button{padding:10px 14px;border-radius:10px;border:1px solid #ddd;background:#111;color:#fff;cursor:pointer}
+    button[disabled]{opacity:.5;cursor:not-allowed}
+    input,select{padding:10px;border-radius:10px;border:1px solid #ddd}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .muted{color:#6b7280;font-size:14px}
+    video{max-width:100%;border-radius:12px}
+    h1{margin-bottom:8px}
+  </style>
+</head>
+<body>
+  <h1>PrivacyVision — Demo</h1>
+  <p class="muted">Videonu yükle, yüz/plaka bulanıklaştır, sonucu indir.</p>
+
+  <div class="card">
+    <div class="row">
+      <input id="file" type="file" accept="video/*" />
+      <select id="target">
+        <option value="face" selected>Face</option>
+        <option value="face,plate">Face + Plate</option>
+      </select>
+      <select id="blur">
+        <option value="mosaic" selected>Mosaic</option>
+        <option value="gaussian">Gaussian</option>
+        <option value="black">Black</option>
+      </select>
+      <button id="run">Blurla</button>
+    </div>
+    <p class="muted">API anahtarı varsayılan: <code>change-me</code>. Gerekirse kodda KEY değerini değiştir.</p>
+    <div id="log" class="muted"></div>
+  </div>
+
+  <div class="card" id="result" style="display:none">
+    <h3>Sonuç</h3>
+    <video id="vid" controls></video>
+    <div><a id="download" download="result.mp4">İndir</a></div>
+  </div>
+
+  <script>
+    const API = "http://127.0.0.1:8000";
+    const KEY = "change-me";
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    async function postJob(file, targets, blurType){
+      const form = new FormData();
+      form.append("file", file);
+      const options = {
+        targets: targets.split(","),
+        blur: { type: blurType, strength: blurType==="gaussian" ? 9 : 12 },
+        margin_ratio: 0.12,
+        downscale_to: 720,
+        detect_every: 2,
+        smoothing_alpha: 0.6,
+        min_persistence: 3
+      };
+      form.append("options", JSON.stringify(options));
+      const res = await fetch(`${API}/v1/jobs`, { method: "POST", headers: { "X-API-Key": KEY }, body: form });
+      if(!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function getStatus(id){
+      const res = await fetch(`${API}/v1/jobs/${id}`, { headers: { "X-API-Key": KEY }});
+      if(!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function getResultURL(id){
+      return `${API}/v1/jobs/${id}/result`;
+    }
+
+    async function main(){
+      const f = document.getElementById("file").files[0];
+      const targets = document.getElementById("target").value;
+      const blur = document.getElementById("blur").value;
+      if(!f){ alert("Video seç."); return; }
+      log("Job gönderiliyor...");
+      document.getElementById("run").disabled = true;
+      try{
+        const job = await postJob(f, targets, blur);
+        log("Job id: " + job.job_id + " — işleniyor...");
+        let status;
+        for(let i=0;i<600;i++){
+          await sleep(1000);
+          status = await getStatus(job.job_id);
+          log(`Durum: ${status.status} (${Math.round((status.progress||0)*100)}%)`);
+          if(status.status === "done") break;
+          if(status.status === "failed") throw new Error(status.message || "failed");
+        }
+        if(status.status !== "done") throw new Error("zaman aşımı");
+        const url = await getResultURL(job.job_id);
+        const vid = document.getElementById("vid");
+        vid.src = url + "?t=" + Date.now();
+        document.getElementById("download").href = vid.src;
+        document.getElementById("result").style.display = "block";
+        log("Bitti ✅");
+      }catch(e){
+        console.error(e);
+        log("Hata: " + e.message);
+      }finally{
+        document.getElementById("run").disabled = false;
+      }
+    }
+
+    function log(msg){ document.getElementById("log").textContent = msg; }
+    document.getElementById("run").addEventListener("click", main);
+  </script>
+</body>
+</html>
+
+
