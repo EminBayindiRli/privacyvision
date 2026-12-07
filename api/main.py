@@ -65,15 +65,16 @@ def _cleanup_once():
     try:
         ttl = int(os.getenv("RESULT_TTL_HOURS", "48"))
         cutoff = datetime.utcnow() - timedelta(hours=ttl)
-        # outputs
-        for fname in os.listdir(OUTPUT_DIR):
-            p = os.path.join(OUTPUT_DIR, fname)
-            try:
-                st = os.stat(p)
-                if datetime.utcfromtimestamp(st.st_mtime) < cutoff:
-                    os.remove(p)
-            except Exception:
-                pass
+        # uploaded inputs and rendered outputs
+        for d in (INPUT_DIR, OUTPUT_DIR):
+            for fname in os.listdir(d):
+                p = os.path.join(d, fname)
+                try:
+                    st = os.stat(p)
+                    if datetime.utcfromtimestamp(st.st_mtime) < cutoff:
+                        os.remove(p)
+                except Exception:
+                    pass
         # jobs
         for fname in os.listdir(JOBS_DIR):
             if not fname.endswith(".json"):

@@ -86,7 +86,9 @@ def process_video(input_path: str, output_path: str, options, progress_cb: Calla
     margin_ratio = float(getattr(options, "margin_ratio", 0.12))
     smoothing_alpha = float(getattr(options, "smoothing_alpha", 0.6) or 0.6)
     min_persistence = int(getattr(options, "min_persistence", 3) or 3)
-    blur_cfg = getattr(options, "blur", {"type": "mosaic", "strength": 12})
+    blur_cfg = getattr(options, "blur", None) or {"type": "mosaic", "strength": 12}
+    if hasattr(blur_cfg, "model_dump"):  # API passes a Pydantic model
+        blur_cfg = blur_cfg.model_dump()
     use_face = ("face" in getattr(options, "targets", ["face", "plate"]))
     use_plate = ("plate" in getattr(options, "targets", ["face", "plate"]))
 
